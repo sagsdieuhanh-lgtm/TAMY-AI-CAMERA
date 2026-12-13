@@ -29,7 +29,10 @@ public class MainActivity extends Activity {
     private static final long MAX_LIB = 32L * 1024 * 1024;
     private static final String VENDOR_PACKAGE = "com.dayunlinks.cloudbirds";
     private static final String LIB = "libPPCS_API.so";
-    private BridgeServer bridgeServer;
+    private android.widget.EditText didField;
+    private android.widget.Spinner modeField;
+    private Button connectButton;
+    private volatile boolean sdkReady;
     private TextView statusView;
     private Button scan;
     private ScrollView scroll;
@@ -45,13 +48,28 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 32, 28, 20);
         TextView title = new TextView(this);
-        title.setText("TAMY CAMERA CONNECTOR V0.2");
+        title.setText("TAMY CAMERA CONNECTOR V0.3");
         title.setTextSize(22);
         root.addView(title);
         scan = new Button(this);
         scan.setText("TÌM THƯ VIỆN V360 PRO ĐÃ CÀI");
         scan.setOnClickListener(v -> startScan());
         root.addView(scan);
+        didField = new android.widget.EditText(this);
+        didField.setSingleLine(true);
+        didField.setHint("ID / DID camera của anh (không phải IP)");
+        didField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        root.addView(didField);
+        modeField = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> modes = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{"Mode 1 — tham chiếu", "Mode 126 — lựa chọn khác"});
+        modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        modeField.setAdapter(modes);
+        root.addView(modeField);
+        connectButton = new Button(this);
+        connectButton.setText("KIỂM TRA KẾT NỐI PPCS");
+        connectButton.setEnabled(false);
+        connectButton.setOnClickListener(v -> testConnection());
+        root.addView(connectButton);
         Button copy = new Button(this);
         copy.setText("SAO CHÉP NHẬT KÝ");
         copy.setOnClickListener(v -> {
@@ -129,9 +147,10 @@ public class MainActivity extends Activity {
                 int version = PPCS_APIs.PPCS_GetAPIVersion();
                 setStatus("SDK PPCS phản hồi: 0x" + Integer.toHexString(version));
                 runOnUiThread(() -> {
-                    if (destroyed || bridgeServer != null) return;
-                    bridgeServer = new BridgeServer(8766, this::setStatus);
-                    bridgeServer.start();
+                    if (destroyed) return;
+                    sdkReady = true;
+                    connectButton.setEnabled(true);
+                    setStatus("SDK SẴN SÀNG. Nhập DID camera của anh rồi bấm KIỂM TRA KẾT NỐI PPCS.");
                 });
             } catch (Throwable error) {
                 setStatus("LỖI: " + error.getClass().getSimpleName() + ": " + error.getMessage());
@@ -142,6 +161,63 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { if (!destroyed) scan.setEnabled(!nativeAttempted); });
             }
         }, "tamy-sdk-diagnostic").start();
+    }
+
+    private void testConnection() {
+        if (!sdkReady) return;
+        final String did = didField.getText().toString().trim();
+        if (did.isEmpty() || did.length() > 128 || did.matches(".*\\s.*") || did.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+            setStatus("Nhập đúng DID/ID thiết bị, không nhập địa chỉ IP.");
+            return;
+        }
+        final byte mode = (byte)(modeField.getSelectedItemPosition() == 0 ? 1 : 126);
+        connectButton.setEnabled(false);
+        didField.setEnabled(false);
+        modeField.setEnabled(false);
+        setStatus("Bắt đầu kiểm tra PPCS (mode " + (mode & 255) + "). Giữ Internet cho camera. DID không ghi vào nhật ký.");
+        new Thread(() -> {
+            int session = -1;
+            boolean initialized = false;
+            try {
+                int init = PPCS_APIs.PPCS_Initialize((TamyPpcsConfig.INIT + "\u0000").getBytes(StandardCharsets.UTF_8));
+                setStatus("PPCS_Initialize: " + init);
+                if (init < 0 && init != -2) return;
+                initialized = true;
+                String key = TamyPpcsConfig.serverKey(did);
+                setStatus("Đang thiết lập phiên PPCS...");
+                session = PPCS_APIs.PPCS_ConnectByServer(did, mode, 0, key);
+                if (session < 0) {
+                    setStatus("PPCS_ConnectByServer lỗi: " + session);
+                    return;
+                }
+                setStatus("Đã nhận session PPCS. Kiểm tra trạng thái...");
+                st_PPCS_Session info = new st_PPCS_Session();
+                int check = PPCS_APIs.PPCS_Check(session, info);
+                setStatus("PPCS_Check: " + check);
+                if (check >= 0) {
+                    setStatus("THÀNH CÔNG: phiên truyền tải PPCS hoạt động. Mode trả về: " + info.getMode() + ". Chưa xác thực camera, chưa nhận video/âm thanh.");
+                } else {
+                    setStatus("Phiên chưa được xác nhận hoạt động.");
+                }
+            } catch (Throwable e) {
+                setStatus("LỖI SDK: " + e.getClass().getSimpleName() + ". Không ghi dữ liệu định danh vào log.");
+            } finally {
+                if (session >= 0) {
+                    try { setStatus("Đóng phiên thử: " + PPCS_APIs.PPCS_Close(session)); }
+                    catch (Throwable e) { setStatus("Không đóng được phiên thử."); }
+                }
+                if (initialized) {
+                    try { PPCS_APIs.PPCS_DeInitialize(); }
+                    catch (Throwable e) { setStatus("Không giải phóng được SDK."); }
+                }
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    connectButton.setEnabled(true);
+                    didField.setEnabled(true);
+                    modeField.setEnabled(true);
+                });
+            }
+        }, "tamy-ppcs-test").start();
     }
 
     private static void copyBounded(InputStream input, File target) throws IOException {
@@ -165,7 +241,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
-        if (bridgeServer != null) bridgeServer.shutdown();
         super.onDestroy();
     }
 
@@ -178,199 +253,4 @@ public class MainActivity extends Activity {
         });
     }
 
-    interface StatusSink {
-        void setStatus(String status);
-    }
-
-    static class BridgeServer extends Thread {
-        private final int port;
-        private final StatusSink statusSink;
-        private volatile boolean running = true;
-        private ServerSocket serverSocket;
-
-        BridgeServer(int port, StatusSink statusSink) {
-            super("v360-ppcs-bridge");
-            this.port = port;
-            this.statusSink = statusSink;
-        }
-
-        @Override
-        public void run() {
-            try {
-                serverSocket = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));
-                statusSink.setStatus("THÀNH CÔNG: PPCS Bridge đang lắng nghe tại 127.0.0.1:" + port + "\nChưa kết nối camera.");
-                while (running) {
-                    Socket socket = serverSocket.accept();
-                    new Thread(() -> handle(socket), "v360-ppcs-request").start();
-                }
-            } catch (Exception exception) {
-                if (running) {
-                    statusSink.setStatus("LỖI BRIDGE: " + exception);
-                }
-            }
-        }
-
-        void shutdown() {
-            running = false;
-            try {
-                if (serverSocket != null) {
-                    serverSocket.close();
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        private void handle(Socket socket) {
-            try (Socket closeable = socket;
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(closeable.getInputStream(), StandardCharsets.UTF_8));
-                 BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(closeable.getOutputStream(), StandardCharsets.UTF_8))) {
-                JSONObject request = new JSONObject(reader.readLine());
-                JSONObject response = dispatch(request);
-                writer.write(response.toString());
-                writer.write("\n");
-                writer.flush();
-            } catch (Exception ignored) {
-            }
-        }
-
-        private JSONObject dispatch(JSONObject request) {
-            try {
-                String op = request.getString("op");
-                if ("init".equals(op)) {
-                    return init(request);
-                }
-                if ("connect".equals(op)) {
-                    return connect(request);
-                }
-                if ("check".equals(op)) {
-                    return check(request);
-                }
-                if ("write".equals(op)) {
-                    return write(request);
-                }
-                if ("read".equals(op)) {
-                    return read(request);
-                }
-                if ("close".equals(op)) {
-                    return close(request);
-                }
-                if ("api_info".equals(op)) {
-                    return ok().put("version", PPCS_APIs.PPCS_GetAPIVersion()).put("info", PPCS_APIs.PPCS_GetAPIInformation());
-                }
-                return error("unknown op: " + op);
-            } catch (Throwable exception) {
-                return error(exception.toString());
-            }
-        }
-
-        private JSONObject init(JSONObject request) throws Exception {
-            String initKey = request.getString("init_key");
-            if (!initKey.endsWith("\u0000")) {
-                initKey += "\u0000";
-            }
-            int ret = PPCS_APIs.PPCS_Initialize(initKey.getBytes(StandardCharsets.UTF_8));
-            if (ret < 0 && ret != -2) {
-                return error("PPCS_Initialize failed: " + ret).put("ret", ret);
-            }
-            return ok().put("ret", ret);
-        }
-
-        private JSONObject connect(JSONObject request) throws Exception {
-            String did = request.getString("did");
-            byte connectMode = (byte) request.optInt("connect_mode", 126);
-            int timeout = request.optInt("timeout", 0);
-            String serverKey = request.optString("server_key", "");
-            int session = serverKey.length() == 0
-                    ? PPCS_APIs.PPCS_Connect(did, connectMode, timeout)
-                    : PPCS_APIs.PPCS_ConnectByServer(did, connectMode, timeout, serverKey);
-            if (session < 0) {
-                return error("PPCS connect failed: " + session).put("ret", session);
-            }
-            st_PPCS_Session info = new st_PPCS_Session();
-            int checkRet = PPCS_APIs.PPCS_Check(session, info);
-            JSONObject response = ok().put("session", session).put("check_ret", checkRet);
-            if (checkRet >= 0) {
-                response.put("status", sessionInfo(info).put("ret", checkRet));
-            }
-            return response;
-        }
-
-        private JSONObject check(JSONObject request) throws Exception {
-            int session = request.getInt("session");
-            st_PPCS_Session info = new st_PPCS_Session();
-            int ret = PPCS_APIs.PPCS_Check(session, info);
-            if (ret < 0) {
-                return error("PPCS_Check failed: " + ret).put("ret", ret);
-            }
-            JSONObject status = sessionInfo(info);
-            status.put("ret", ret);
-            return ok().put("status", status);
-        }
-
-        private JSONObject sessionInfo(st_PPCS_Session info) throws Exception {
-            JSONObject status = new JSONObject();
-            status.put("skt", info.getSkt());
-            status.put("remote_ip", info.getRemoteIP());
-            status.put("remote_port", info.getRemotePort());
-            status.put("local_ip", info.getMyLocalIP());
-            status.put("local_port", info.getMyLocalPort());
-            status.put("wan_ip", info.getMyWanIP());
-            status.put("wan_port", info.getMyWanPort());
-            status.put("connect_time", info.getConnectTime());
-            status.put("did", info.getDID());
-            status.put("mode", info.getMode());
-            return status;
-        }
-
-        private JSONObject write(JSONObject request) throws Exception {
-            int session = request.getInt("session");
-            byte channel = (byte) request.getInt("channel");
-            byte[] data = Base64.decode(request.getString("data"), Base64.DEFAULT);
-            int ret = PPCS_APIs.PPCS_Write(session, channel, data, data.length);
-            if (ret < 0) {
-                return error("PPCS_Write failed: " + ret).put("ret", ret);
-            }
-            return ok().put("written", ret);
-        }
-
-        private JSONObject read(JSONObject request) throws Exception {
-            int session = request.getInt("session");
-            byte channel = (byte) request.getInt("channel");
-            int size = request.getInt("size");
-            if (size < 0 || size > MAX_READ_SIZE) {
-                return error("PPCS_Read size out of range: " + size).put("ret", -22);
-            }
-            int timeoutMs = request.optInt("timeout_ms", 10000);
-            byte[] buffer = new byte[size];
-            int[] actualSize = new int[]{size};
-            int ret = PPCS_APIs.PPCS_Read(session, channel, buffer, actualSize, timeoutMs);
-            if (ret < 0) {
-                return error("PPCS_Read failed: " + ret).put("ret", ret);
-            }
-            int length = Math.max(0, Math.min(actualSize[0], buffer.length));
-            byte[] actual = new byte[length];
-            System.arraycopy(buffer, 0, actual, 0, length);
-            return ok()
-                    .put("ret", ret)
-                    .put("data", Base64.encodeToString(actual, Base64.NO_WRAP));
-        }
-
-        private JSONObject close(JSONObject request) throws Exception {
-            int session = request.getInt("session");
-            int ret = PPCS_APIs.PPCS_Close(session);
-            return ok().put("ret", ret);
-        }
-
-        private static JSONObject ok() throws Exception {
-            return new JSONObject().put("ok", true);
-        }
-
-        private static JSONObject error(String message) {
-            try {
-                return new JSONObject().put("ok", false).put("error", message);
-            } catch (Exception exception) {
-                return new JSONObject();
-            }
-        }
-    }
 }
