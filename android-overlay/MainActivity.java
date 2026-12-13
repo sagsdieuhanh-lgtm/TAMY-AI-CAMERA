@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 32, 28, 20);
         TextView title = new TextView(this);
-        title.setText("TAMY CAMERA CONNECTOR V0.4");
+        title.setText("TAMY CAMERA CONNECTOR V0.5");
         title.setTextSize(22);
         root.addView(title);
         scan = new Button(this);
@@ -64,16 +64,16 @@ public class MainActivity extends Activity {
         root.addView(didField);
         passwordField = new android.widget.EditText(this);
         passwordField.setSingleLine(true);
-        passwordField.setHint("Mật khẩu thiết bị camera");
+        passwordField.setHint("Mật khẩu thiết bị (để trống nếu chưa đặt)");
         passwordField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         passwordField.setSaveEnabled(false);
         didField.setSaveEnabled(false);
         root.addView(passwordField);
         userField = new android.widget.EditText(this);
         userField.setSingleLine(true);
-        userField.setHint("User ID — mặc định 0");
+        userField.setHint("User ID V360 Pro hoặc ID thiết bị");
         userField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        userField.setText("0");
+        userField.setSaveEnabled(false);
         root.addView(userField);
         mediaField = new android.widget.CheckBox(this);
         mediaField.setText("Thử nhận video / âm thanh sau xác thực");
@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         modeField.setAdapter(modes);
         root.addView(modeField);
         connectButton = new Button(this);
-        connectButton.setText("KẾT NỐI VÀ XÁC THỰC");
+        connectButton.setText("KIỂM TRA XÁC THỰC VÀ VIDEO");
         connectButton.setEnabled(false);
         connectButton.setOnClickListener(v -> testConnection());
         root.addView(connectButton);
@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
                     if (destroyed) return;
                     sdkReady = true;
                     connectButton.setEnabled(true);
-                    setStatus("SDK SẴN SÀNG. Nhập DID và mật khẩu thiết bị rồi bấm KẾT NỐI VÀ XÁC THỰC.");
+                    setStatus("SDK SẴN SÀNG. Nhập DID và User ID. Chỉ nhập mật khẩu thiết bị nếu đã đặt. Không nhập mật khẩu tài khoản V360 Pro.");
                 });
             } catch (Throwable error) {
                 setStatus("LỖI: " + error.getClass().getSimpleName() + ": " + error.getMessage());
@@ -190,9 +190,9 @@ public class MainActivity extends Activity {
             return;
         }
         final byte[] password = passwordField.getText().toString().getBytes(StandardCharsets.UTF_8);
-        if (password.length == 0 || password.length > 64) {
+        if (password.length > 64) {
             Arrays.fill(password, (byte)0);
-            setStatus("Nhập mật khẩu thiết bị hợp lệ (1–64 byte UTF-8). Không phải mật khẩu tài khoản Cloud.");
+            setStatus("Mật khẩu thiết bị tối đa 64 byte UTF-8. Không phải mật khẩu tài khoản Cloud.");
             return;
         }
         final long userId;
@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
             if (userId < 0 || userId > 0xffffffffL) throw new NumberFormatException();
         } catch (NumberFormatException e) {
             Arrays.fill(password, (byte)0);
-            setStatus("User ID không hợp lệ.");
+            setStatus("Nhập User ID hợp lệ (0 đến 4294967295).");
             return;
         }
         final boolean testMedia = mediaField.isChecked();
@@ -320,7 +320,7 @@ public class MainActivity extends Activity {
             byte[] login = new byte[72];
             System.arraycopy(password, 0, login, 0, password.length);
             le(login).putInt(68, userId);
-            setStatus("Đang xác thực thiết bị bằng mật khẩu đã nhập...");
+            setStatus(password.length == 0 ? "Đang gửi yêu cầu xác thực với trường mật khẩu rỗng (chỉ một lần theo thao tác của bạn)..." : "Đang xác thực bằng mật khẩu thiết bị đã nhập...");
             try { command(session, 0x10, login); }
             finally { Arrays.fill(login, (byte)0); Arrays.fill(password, (byte)0); }
             byte[] reply = response(session, 0x10);
@@ -328,7 +328,7 @@ public class MainActivity extends Activity {
             int ret = reply.length < 16 ? le(reply).getInt(0) : (reply[4] & 255);
             setStatus("LOGIN ret: " + ret);
             if (ret != 0) {
-                setStatus("Chưa xác thực thành công. Kiểm tra mật khẩu / User ID thiết bị; không thử tự động.");
+                setStatus("Camera chưa chấp nhận xác thực. Không tiếp tục lấy media. Có thể cần thông tin cấp quyền chính thức từ V360 Pro; không thử tự động.");
                 return;
             }
             setStatus("THÀNH CÔNG: camera trả mã xác thực 0 theo giao thức tham chiếu.");
