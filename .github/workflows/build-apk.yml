@@ -1,0 +1,70 @@
+name: Build TAMY Camera Connector APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout reviewed reference bridge
+        uses: actions/checkout@v4
+        with:
+          repository: lnzindev/Minecraft-WebLab
+          ref: 58e10fc3cb033424f46dd9b57242e58b312252e0
+          path: reference
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+      - name: Install Android SDK
+        run: |
+          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Configure TAMY bridge
+        working-directory: reference/bridge/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          s = s.replace('Sentinela AI PPCS Bridge', 'TAMY CAMERA CONNECTOR').replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="true" android:allowBackup="false"')
+          p.write_text(s)
+          p = Path('app/build.gradle')
+          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.1.0"')
+          p.write_text(s)
+          p = Path('app/src/main/java/com/v360pro/camcar/bridge/MainActivity.java')
+          s = p.read_text().replace('SENTINELA AI · PPCS BRIDGE', 'TAMY CAMERA CONNECTOR V0.1').replace('Selecionar APK do V360 Pro', 'Chọn APK V360 Pro').replace('SENTINELA AI', 'TAMY CAMERA CONNECTOR')
+          p.write_text(s)
+          assert '127.0.0.1' in s
+          assert not list(Path('app/src').rglob('*.so')), 'Do not bundle proprietary native libraries'
+          assets = Path('app/src/main/assets')
+          assets.mkdir(exist_ok=True)
+          assets.joinpath('GAINSEC-SAAD-MIT.txt').write_text(Path('../../LICENSES/GAINSEC-SAAD-MIT.txt').read_text())
+          PY
+      - name: Build debug APK
+        working-directory: reference/bridge/android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify and collect
+        run: |
+          mkdir -p out
+          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.1.apk
+          cp reference/LICENSES/GAINSEC-SAAD-MIT.txt out/
+          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.1.apk
+          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.1.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TAMY-CAMERA-CONNECTOR-V0.1
+          path: out/
+          if-no-files-found: error
