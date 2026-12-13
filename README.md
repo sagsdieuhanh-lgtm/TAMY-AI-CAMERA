@@ -1,17 +1,16 @@
-# TAMY AI CAMERA — Connector V0.2
+# TAMY AI CAMERA — Connector V0.3
 
-Mục tiêu: kiểm tra khả năng kết nối PPCS trên camera V360 Pro FH8626V1 do người dùng sở hữu. Không sửa firmware, không quét Internet, không ghi thông tin camera lên GitHub.
+Mục tiêu: kiểm tra truyền tải PPCS trên camera V360 Pro FH8626V1 do người dùng sở hữu. Không sửa firmware, không quét Internet, không ghi thông tin camera lên GitHub.
 
-Bản đầu là Android Bridge, chưa phải app giám sát AI độc lập. Mã tham chiếu: [GainSec/S.A.A.D.](https://github.com/GainSec/Super-Awesome-AI-Driver) (MIT) và [Sentinela AI](https://github.com/lnzindev/Minecraft-WebLab) (bridge thích nghi với V360 Pro). Phiên bản tham chiếu được cố định tại commit `58e10fc3cb033424f46dd9b57242e58b312252e0`.
+Mã tham chiếu: [GainSec/S.A.A.D.](https://github.com/GainSec/Super-Awesome-AI-Driver) (MIT) và [Sentinela AI](https://github.com/lnzindev/Minecraft-WebLab), commit `58e10fc3cb033424f46dd9b57242e58b312252e0`. V0.3 dùng cấu hình SDK tham chiếu trong lúc build; không đóng gói thư viện PPCS độc quyền.
 
-## Kiểm tra trên Android
-1. Tải APK debug từ Actions của repo này nếu build thành công.
-2. Cài V0.2 và giữ nguyên V360 Pro chính thức đang cài. Mở TAMY CAMERA CONNECTOR, bấm TÌM THƯ VIỆN V360 PRO ĐÃ CÀI. App kiểm tra base APK, split APK theo ABI của tiến trình và thư mục native. Nhật ký hiển thị từng bước, kể cả lỗi JNI. Không cần trích APK thủ công. Nếu Android báo chữ ký khác, chỉ gỡ TAMY V0.1 (không gỡ V360 Pro) rồi cài V0.2.
-3. Khi nhật ký báo SDK PPCS phản hồi và bridge lắng nghe, dùng dashboard tham chiếu Sentinela AI theo README của upstream (Termux hoặc PC qua adb). Nhập DID, mật khẩu camera và loại thiết bị của chính bạn. Loại 43 chỉ là tham chiếu, chưa xác nhận cho FH8626V1.
-4. Kiểm tra lần lượt khởi tạo SDK, phiên PPCS, xác thực camera, video, âm thanh. Giữ camera kết nối Internet khi tạo phiên mới.
+## Kiểm tra V0.3
+1. Tải APK debug từ Actions nếu build thành công. Giữ V360 Pro chính thức đã cài. Nếu Android báo khác chữ ký, chỉ gỡ TAMY V0.2.
+2. Mở TAMY, bấm TÌM THƯ VIỆN V360 PRO ĐÃ CÀI. App kiểm tra base APK, split APK, ABI, thư mục native và SDK.
+3. Nhập DID/ID đúng của camera thuộc quyền sở hữu của bạn (không phải IP, không nhập UID vào GitHub).
+4. Giữ Internet cho camera và điện thoại. Chọn Mode 1 mặc định (tham chiếu upstream, chưa xác nhận cho FH8626V1), bấm KIỂM TRA KẾT NỐI PPCS. Nếu trả lỗi, có thể thử Mode 126 một lần.
+5. Nhật ký hiển thị mã PPCS_Initialize, ConnectByServer nếu lỗi, PPCS_Check, mode trả về. Phiên thử đóng sau khi hoàn thành. Không ghi DID vào nhật ký kiểm tra kết nối. Nếu cần, sao chép log đã kiểm tra và che thông tin cá nhân.
 
-Bridge lắng nghe trên loopback 127.0.0.1:8766, không mở cổng router. Chỉ thử trên điện thoại tin cậy; các app khác trên cùng điện thoại có thể truy cập loopback. Đóng bridge khi không thử nghiệm. Không nhập mật khẩu hoặc UID vào GitHub. Không dùng bridge làm hệ thống giám sát 24/7.
+V0.3 kiểm tra trực tiếp trong APK, tạm không mở socket bridge loopback (V0.2 có bridge cho Termux/PC). Chưa xác thực camera, chưa xem video/âm thanh, chưa có AI. Thành công ở tầng truyền tải không đồng nghĩa đăng nhập camera thành công.
 
-Chưa xác nhận tương thích camera thực tế; chưa có chức năng AI. Không thay thế báo cháy hoặc thiết bị an toàn chuyên dụng.
-
-Nếu lỗi, bấm SAO CHÉP NHẬT KÝ và gửi nội dung không chứa thông tin cá nhân. V0.2 chưa có giao diện xem camera độc lập; không khẳng định SDK tương thích trước khi kiểm thử trên máy thật.
+Không thay thế thiết bị an toàn chuyên dụng.
