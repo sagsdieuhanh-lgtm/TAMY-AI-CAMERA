@@ -51,12 +51,13 @@ jobs:
           p = Path('app/src/main/AndroidManifest.xml')
           s = p.read_text()
           s = s.replace('Sentinela AI PPCS Bridge', 'TAMY CAMERA CONNECTOR').replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="true" android:allowBackup="false"')
+          s = s.replace("    <application", '    <queries><package android:name="com.dayunlinks.cloudbirds" /></queries>\n    <application', 1)
           p.write_text(s)
           p = Path('app/build.gradle')
-          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.1.0"')
+          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.2.0"').replace('versionCode 1', 'versionCode 2')
           p.write_text(s)
           p = Path('app/src/main/java/com/v360pro/camcar/bridge/MainActivity.java')
-          s = p.read_text().replace('SENTINELA AI · PPCS BRIDGE', 'TAMY CAMERA CONNECTOR V0.1').replace('Selecionar APK do V360 Pro', 'Chọn APK V360 Pro').replace('SENTINELA AI', 'TAMY CAMERA CONNECTOR')
+          s = Path('../../../android-overlay/MainActivity.java').read_text()
           p.write_text(s)
           assert '127.0.0.1' in s
           assert not list(Path('app/src').rglob('*.so')), 'Do not bundle proprietary native libraries'
@@ -70,13 +71,13 @@ jobs:
       - name: Verify and collect
         run: |
           mkdir -p out
-          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.1.apk
+          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.2.apk
           cp reference/LICENSES/GAINSEC-SAAD-MIT.txt out/
-          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.1.apk
-          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.1.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
+          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.2.apk
+          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.2.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
           (cd out && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: TAMY-CAMERA-CONNECTOR-V0.1
+          name: TAMY-CAMERA-CONNECTOR-V0.2
           path: out/
           if-no-files-found: error
