@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout project
@@ -28,9 +28,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2.1'
-      - name: Install Android SDK
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Verify Android SDK
         run: |
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+          command -v sdkmanager
+          sdkmanager --version
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          test -f "$SDK_ROOT/platforms/android-34/android.jar"
+          test -x "$SDK_ROOT/build-tools/34.0.0/apksigner"
+          echo "Android SDK 34 ready"
       - name: Configure TAMY bridge
         working-directory: reference/bridge/android
         run: |
@@ -54,7 +66,7 @@ jobs:
           PY
       - name: Build debug APK
         working-directory: reference/bridge/android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
       - name: Verify and collect
         run: |
           mkdir -p out
