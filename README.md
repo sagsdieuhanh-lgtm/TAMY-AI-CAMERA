@@ -1,16 +1,16 @@
-# TAMY AI CAMERA — Connector V0.3
+# TAMY AI CAMERA — Connector V0.4
 
 Mục tiêu: kiểm tra truyền tải PPCS trên camera V360 Pro FH8626V1 do người dùng sở hữu. Không sửa firmware, không quét Internet, không ghi thông tin camera lên GitHub.
 
 Mã tham chiếu: [GainSec/S.A.A.D.](https://github.com/GainSec/Super-Awesome-AI-Driver) (MIT) và [Sentinela AI](https://github.com/lnzindev/Minecraft-WebLab), commit `58e10fc3cb033424f46dd9b57242e58b312252e0`. V0.3 dùng cấu hình SDK tham chiếu trong lúc build; không đóng gói thư viện PPCS độc quyền.
 
-## Kiểm tra V0.3
-1. Tải APK debug từ Actions nếu build thành công. Giữ V360 Pro chính thức đã cài. Nếu Android báo khác chữ ký, chỉ gỡ TAMY V0.2.
+## Kiểm tra V0.4
+1. Tải APK debug từ Actions nếu build thành công. Giữ V360 Pro chính thức đã cài. Nếu Android báo khác chữ ký, chỉ gỡ TAMY V0.3.
 2. Mở TAMY, bấm TÌM THƯ VIỆN V360 PRO ĐÃ CÀI. App kiểm tra base APK, split APK, ABI, thư mục native và SDK.
 3. Nhập DID/ID đúng của camera thuộc quyền sở hữu của bạn (không phải IP, không nhập UID vào GitHub).
-4. Giữ Internet cho camera và điện thoại. Chọn Mode 1 mặc định (tham chiếu upstream, chưa xác nhận cho FH8626V1), bấm KIỂM TRA KẾT NỐI PPCS. Nếu trả lỗi, có thể thử Mode 126 một lần.
-5. Nhật ký hiển thị mã PPCS_Initialize, ConnectByServer nếu lỗi, PPCS_Check, mode trả về. Phiên thử đóng sau khi hoàn thành. Không ghi DID vào nhật ký kiểm tra kết nối. Nếu cần, sao chép log đã kiểm tra và che thông tin cá nhân.
+4. Nhập mật khẩu thiết bị camera (không phải mật khẩu tài khoản V360 Pro) và giữ User ID 0 nếu chưa có giá trị chính xác khác. Mode 1 đã kết nối tầng PPCS thành công trên thiết bị thử FH8626V1. Giữ Internet cho camera và điện thoại, bấm KẾT NỐI VÀ XÁC THỰC. Chỉ dùng thông tin của camera mình sở hữu; không thử mật khẩu tự động.
+5. Nhật ký hiển thị PPCS_Initialize, PPCS_Check, LOGIN ret, LIVE_START result, codec, kích thước và số gói video/audio nếu bật thử media. Dữ liệu mẫu không lưu hoặc phát; phiên thử đóng sau khi hoàn thành. Không ghi DID hoặc mật khẩu vào log. Nếu cần gửi log, kiểm tra và che thông tin cá nhân.
 
-V0.3 kiểm tra trực tiếp trong APK, tạm không mở socket bridge loopback (V0.2 có bridge cho Termux/PC). Chưa xác thực camera, chưa xem video/âm thanh, chưa có AI. Thành công ở tầng truyền tải không đồng nghĩa đăng nhập camera thành công.
+V0.4 kiểm tra trực tiếp trong APK, không mở socket bridge loopback. Xác thực và nhận media theo giao thức tham chiếu chưa được kiểm chứng trên camera thực tế. Chưa giải mã/phát video hoặc âm thanh, chưa có AI. Không thay đổi cấu hình thiết bị. Mật khẩu chỉ dùng cho phiên thử và không lưu lại.
 
 Không thay thế thiết bị an toàn chuyên dụng.
