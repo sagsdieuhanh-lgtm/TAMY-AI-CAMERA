@@ -54,12 +54,28 @@ jobs:
           s = s.replace("    <application", '    <queries><package android:name="com.dayunlinks.cloudbirds" /></queries>\n    <application', 1)
           p.write_text(s)
           p = Path('app/build.gradle')
-          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.2.0"').replace('versionCode 1', 'versionCode 2')
+          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.3.0"').replace('versionCode 1', 'versionCode 3')
           p.write_text(s)
           p = Path('app/src/main/java/com/v360pro/camcar/bridge/MainActivity.java')
           s = Path('../../../android-overlay/MainActivity.java').read_text()
           p.write_text(s)
-          assert '127.0.0.1' in s
+          assert 'testConnection()' in s and 'new ServerSocket' not in s
+          import ast, json
+          tree = ast.parse(Path('../../src/v360pro_camcar/ppcs_bridge.py').read_text())
+          names = {'INIT_KEY', 'NEW_INIT_KEY', 'NEW_INIT_2_KEY'}
+          values = {}
+          for node in tree.body:
+              if isinstance(node, ast.Assign):
+                  for t in node.targets:
+                      if isinstance(t, ast.Name) and t.id in names:
+                          values[t.id] = ast.literal_eval(node.value)
+          assert set(values) == names
+          assert all(isinstance(v, str) for v in values.values())
+          config = 'package com.v360pro.camcar.bridge;\nfinal class TamyPpcsConfig {\n'
+          for name, key in [('INIT', 'INIT_KEY'), ('SERVER_A', 'NEW_INIT_KEY'), ('SERVER_B', 'NEW_INIT_2_KEY')]:
+              config += 'static final String ' + name + ' = ' + json.dumps(values[key]) + ';\n'
+          config += 'static String serverKey(String did) { for (String prefix : new String[]{"BFEP","CFET","CFMT","CFCD","NFET"}) if (did.startsWith(prefix)) return SERVER_A; return SERVER_B; }\n}\n'
+          p.with_name('TamyPpcsConfig.java').write_text(config)
           assert not list(Path('app/src').rglob('*.so')), 'Do not bundle proprietary native libraries'
           assets = Path('app/src/main/assets')
           assets.mkdir(exist_ok=True)
@@ -71,13 +87,13 @@ jobs:
       - name: Verify and collect
         run: |
           mkdir -p out
-          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.2.apk
+          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.3.apk
           cp reference/LICENSES/GAINSEC-SAAD-MIT.txt out/
-          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.2.apk
-          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.2.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
+          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.3.apk
+          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.3.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
           (cd out && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: TAMY-CAMERA-CONNECTOR-V0.2
+          name: TAMY-CAMERA-CONNECTOR-V0.3
           path: out/
           if-no-files-found: error
