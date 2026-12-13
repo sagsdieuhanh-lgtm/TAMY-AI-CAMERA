@@ -54,7 +54,7 @@ jobs:
           s = s.replace("    <application", '    <queries><package android:name="com.dayunlinks.cloudbirds" /></queries>\n    <application', 1)
           p.write_text(s)
           p = Path('app/build.gradle')
-          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.4.0"').replace('versionCode 1', 'versionCode 4')
+          s = p.read_text().replace('applicationId "com.v360pro.camcar.bridge"', 'applicationId "com.tamy.aicamera.connector"').replace('versionName "0.1.1"', 'versionName "0.5.0"').replace('versionCode 1', 'versionCode 5')
           p.write_text(s)
           p = Path('app/src/main/java/com/v360pro/camcar/bridge/MainActivity.java')
           s = Path('../../../android-overlay/MainActivity.java').read_text()
@@ -87,13 +87,13 @@ jobs:
       - name: Verify and collect
         run: |
           mkdir -p out
-          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.4.apk
+          cp reference/bridge/android/app/build/outputs/apk/debug/app-debug.apk out/TAMY-CAMERA-CONNECTOR-V0.5.apk
           cp reference/LICENSES/GAINSEC-SAAD-MIT.txt out/
-          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.4.apk
-          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.4.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
+          unzip -t out/TAMY-CAMERA-CONNECTOR-V0.5.apk
+          if unzip -Z1 out/TAMY-CAMERA-CONNECTOR-V0.5.apk | grep -q 'libPPCS_API.so'; then exit 1; fi
           (cd out && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: TAMY-CAMERA-CONNECTOR-V0.4
+          name: TAMY-CAMERA-CONNECTOR-V0.5
           path: out/
           if-no-files-found: error
