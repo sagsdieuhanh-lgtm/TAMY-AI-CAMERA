@@ -31,6 +31,8 @@ public class MainActivity extends Activity {
     private static final String LIB = "libPPCS_API.so";
     private android.widget.EditText didField;
     private android.widget.Spinner modeField;
+    private android.widget.EditText passwordField, userField;
+    private android.widget.CheckBox mediaField;
     private Button connectButton;
     private volatile boolean sdkReady;
     private TextView statusView;
@@ -48,7 +50,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 32, 28, 20);
         TextView title = new TextView(this);
-        title.setText("TAMY CAMERA CONNECTOR V0.3");
+        title.setText("TAMY CAMERA CONNECTOR V0.4");
         title.setTextSize(22);
         root.addView(title);
         scan = new Button(this);
@@ -60,13 +62,30 @@ public class MainActivity extends Activity {
         didField.setHint("ID / DID camera của anh (không phải IP)");
         didField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         root.addView(didField);
+        passwordField = new android.widget.EditText(this);
+        passwordField.setSingleLine(true);
+        passwordField.setHint("Mật khẩu thiết bị camera");
+        passwordField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordField.setSaveEnabled(false);
+        didField.setSaveEnabled(false);
+        root.addView(passwordField);
+        userField = new android.widget.EditText(this);
+        userField.setSingleLine(true);
+        userField.setHint("User ID — mặc định 0");
+        userField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        userField.setText("0");
+        root.addView(userField);
+        mediaField = new android.widget.CheckBox(this);
+        mediaField.setText("Thử nhận video / âm thanh sau xác thực");
+        mediaField.setChecked(true);
+        root.addView(mediaField);
         modeField = new android.widget.Spinner(this);
         android.widget.ArrayAdapter<String> modes = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{"Mode 1 — tham chiếu", "Mode 126 — lựa chọn khác"});
         modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         modeField.setAdapter(modes);
         root.addView(modeField);
         connectButton = new Button(this);
-        connectButton.setText("KIỂM TRA KẾT NỐI PPCS");
+        connectButton.setText("KẾT NỐI VÀ XÁC THỰC");
         connectButton.setEnabled(false);
         connectButton.setOnClickListener(v -> testConnection());
         root.addView(connectButton);
@@ -150,7 +169,7 @@ public class MainActivity extends Activity {
                     if (destroyed) return;
                     sdkReady = true;
                     connectButton.setEnabled(true);
-                    setStatus("SDK SẴN SÀNG. Nhập DID camera của anh rồi bấm KIỂM TRA KẾT NỐI PPCS.");
+                    setStatus("SDK SẴN SÀNG. Nhập DID và mật khẩu thiết bị rồi bấm KẾT NỐI VÀ XÁC THỰC.");
                 });
             } catch (Throwable error) {
                 setStatus("LỖI: " + error.getClass().getSimpleName() + ": " + error.getMessage());
@@ -170,10 +189,30 @@ public class MainActivity extends Activity {
             setStatus("Nhập đúng DID/ID thiết bị, không nhập địa chỉ IP.");
             return;
         }
+        final byte[] password = passwordField.getText().toString().getBytes(StandardCharsets.UTF_8);
+        if (password.length == 0 || password.length > 64) {
+            Arrays.fill(password, (byte)0);
+            setStatus("Nhập mật khẩu thiết bị hợp lệ (1–64 byte UTF-8). Không phải mật khẩu tài khoản Cloud.");
+            return;
+        }
+        final long userId;
+        try {
+            userId = Long.parseLong(userField.getText().toString().trim());
+            if (userId < 0 || userId > 0xffffffffL) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            Arrays.fill(password, (byte)0);
+            setStatus("User ID không hợp lệ.");
+            return;
+        }
+        final boolean testMedia = mediaField.isChecked();
+        passwordField.setText("");
         final byte mode = (byte)(modeField.getSelectedItemPosition() == 0 ? 1 : 126);
         connectButton.setEnabled(false);
         didField.setEnabled(false);
         modeField.setEnabled(false);
+        passwordField.setEnabled(false);
+        userField.setEnabled(false);
+        mediaField.setEnabled(false);
         setStatus("Bắt đầu kiểm tra PPCS (mode " + (mode & 255) + "). Giữ Internet cho camera. DID không ghi vào nhật ký.");
         new Thread(() -> {
             int session = -1;
@@ -195,13 +234,15 @@ public class MainActivity extends Activity {
                 int check = PPCS_APIs.PPCS_Check(session, info);
                 setStatus("PPCS_Check: " + check);
                 if (check >= 0) {
-                    setStatus("THÀNH CÔNG: phiên truyền tải PPCS hoạt động. Mode trả về: " + info.getMode() + ". Chưa xác thực camera, chưa nhận video/âm thanh.");
+                    setStatus("THÀNH CÔNG: phiên truyền tải PPCS hoạt động. Mode trả về: " + info.getMode());
+                    authenticateAndProbe(session, password, (int)userId, testMedia);
                 } else {
                     setStatus("Phiên chưa được xác nhận hoạt động.");
                 }
             } catch (Throwable e) {
                 setStatus("LỖI SDK: " + e.getClass().getSimpleName() + ". Không ghi dữ liệu định danh vào log.");
             } finally {
+                Arrays.fill(password, (byte)0);
                 if (session >= 0) {
                     try { setStatus("Đóng phiên thử: " + PPCS_APIs.PPCS_Close(session)); }
                     catch (Throwable e) { setStatus("Không đóng được phiên thử."); }
@@ -215,9 +256,119 @@ public class MainActivity extends Activity {
                     connectButton.setEnabled(true);
                     didField.setEnabled(true);
                     modeField.setEnabled(true);
+                    passwordField.setEnabled(true);
+                    userField.setEnabled(true);
+                    mediaField.setEnabled(true);
                 });
             }
         }, "tamy-ppcs-test").start();
+    }
+
+    // Read-only media probe using the MIT upstream protocol; no settings changes.
+    private static java.nio.ByteBuffer le(byte[] data) {
+        return java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    }
+
+    private void command(int session, int id, byte[] payload) throws IOException {
+        byte[] frame = new byte[24 + payload.length];
+        le(frame).putInt(0x76768888).putInt(payload.length).putInt(id).putInt(0).putInt(0).putInt(0).put(payload);
+        try {
+            int rc = PPCS_APIs.PPCS_Write(session, (byte)0, frame, frame.length);
+            if (rc < 0) throw new IOException("PPCS_Write: " + rc);
+        } finally {
+            Arrays.fill(frame, (byte)0);
+        }
+    }
+
+    private byte[] readExact(int session, int channel, int size, long deadline) throws IOException {
+        if (size < 0 || size > 8 * 1024 * 1024) throw new IOException("Kích thước gói vượt giới hạn");
+        byte[] out = new byte[size];
+        int offset = 0;
+        while (offset < size) {
+            long left = deadline - android.os.SystemClock.elapsedRealtime();
+            if (left <= 0) throw new IOException("Hết thời gian đọc kênh " + channel);
+            byte[] buf = new byte[size - offset];
+            int[] actual = {buf.length};
+            int rc = PPCS_APIs.PPCS_Read(session, (byte)channel, buf, actual, (int)Math.min(left, 3000));
+            if (actual[0] < 0 || actual[0] > buf.length) throw new IOException("Sai kích thước trả về");
+            if (actual[0] > 0 && (rc >= 0 || rc == -3)) {
+                System.arraycopy(buf, 0, out, offset, actual[0]);
+                offset += actual[0];
+            }
+            if (rc < 0 && rc != -3) throw new IOException("PPCS_Read kênh " + channel + ": " + rc);
+            if (rc == -3 && offset < size) throw new IOException("Hết thời gian đọc kênh " + channel);
+            if (actual[0] == 0) throw new IOException("Không có dữ liệu kênh " + channel);
+        }
+        return out;
+    }
+
+    private byte[] response(int session, int expected) throws IOException {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 12000;
+        byte[] h = readExact(session, 0, 24, deadline);
+        java.nio.ByteBuffer b = le(h);
+        int magic = b.getInt(), length = b.getInt(), id = b.getInt();
+        setStatus("Phản hồi command 0x" + Integer.toHexString(id) + " | " + length + " byte");
+        if (magic != 0x76768888 || length < 0 || length > 65536)
+            throw new IOException("Header phản hồi chưa tương thích");
+        if (id != expected && id != expected + 1) throw new IOException("Command phản hồi chưa xác định");
+        return readExact(session, 0, length, deadline);
+    }
+
+    private void authenticateAndProbe(int session, byte[] password, int userId, boolean media) {
+        boolean live = false;
+        try {
+            byte[] login = new byte[72];
+            System.arraycopy(password, 0, login, 0, password.length);
+            le(login).putInt(68, userId);
+            setStatus("Đang xác thực thiết bị bằng mật khẩu đã nhập...");
+            try { command(session, 0x10, login); }
+            finally { Arrays.fill(login, (byte)0); Arrays.fill(password, (byte)0); }
+            byte[] reply = response(session, 0x10);
+            if (reply.length < 12) throw new IOException("Phản hồi login quá ngắn");
+            int ret = reply.length < 16 ? le(reply).getInt(0) : (reply[4] & 255);
+            setStatus("LOGIN ret: " + ret);
+            if (ret != 0) {
+                setStatus("Chưa xác thực thành công. Kiểm tra mật khẩu / User ID thiết bị; không thử tự động.");
+                return;
+            }
+            setStatus("THÀNH CÔNG: camera trả mã xác thực 0 theo giao thức tham chiếu.");
+            if (!media) return;
+            byte[] start = new byte[20];
+            le(start).putInt(1).putInt(2).putInt(0);
+            command(session, 1, start);
+            live = true;
+            byte[] ack = response(session, 1);
+            if (ack.length < 24) throw new IOException("Phản hồi LIVE_START quá ngắn");
+            int off = ack.length < 28 ? 0 : 4;
+            java.nio.ByteBuffer a = le(ack);
+            int video = a.getInt(off), width = a.getInt(off+4), height = a.getInt(off+8), audio = a.getInt(off+12), result = a.getInt(off+16);
+            setStatus("LIVE_START result: " + result + " | Video codec " + video + " | " + width + "x" + height + " | Audio codec " + audio);
+            if (result != 0) return;
+            int v = 0, aud = 0, other = 0;
+            long bytes = 0;
+            long deadline = android.os.SystemClock.elapsedRealtime() + 12000;
+            for (int i=0; i<80 && android.os.SystemClock.elapsedRealtime()<deadline; i++) {
+                byte[] h = readExact(session, 2, 32, deadline);
+                java.nio.ByteBuffer b = le(h);
+                int flag = b.getInt(), len = b.getInt();
+                if (len < 0 || len > 8*1024*1024) throw new IOException("Header media chưa tương thích");
+                byte[] payload = readExact(session, 2, len, deadline);
+                bytes += payload.length;
+                if (len > 0 && flag == 428216305) v++;
+                else if (len > 0 && flag == 428216306) aud++;
+                else other++;
+                if (i == 0 || (i+1)%10 == 0 || (v>0 && aud>0)) setStatus("Media: video " + v + " | audio " + aud + " | khác " + other + " | " + bytes + " byte");
+                if (v >= 5 && aud >= 1) break;
+            }
+            setStatus("KẾT QUẢ MEDIA: video " + v + " | audio " + aud + " | khác " + other + " | " + bytes + " byte. Chưa giải mã/phát trực tiếp.");
+        } catch (IOException e) {
+            setStatus("LỖI XÁC THỰC/MEDIA: " + e.getMessage());
+        } finally {
+            if (live) {
+                try { command(session, 3, new byte[4]); }
+                catch (Exception ignored) {}
+            }
+        }
     }
 
     private static void copyBounded(InputStream input, File target) throws IOException {
